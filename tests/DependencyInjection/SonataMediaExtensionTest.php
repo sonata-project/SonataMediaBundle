@@ -43,8 +43,6 @@ use Sonata\MediaBundle\Twig\Extension\FormatterMediaExtension;
 use Sonata\MediaBundle\Twig\Extension\MediaExtension;
 use Sonata\MediaBundle\Twig\GlobalVariables;
 use Sonata\MediaBundle\Twig\MediaRuntime;
-use Symfony\Component\DependencyInjection\ContainerBuilder;
-use Symfony\Component\DependencyInjection\Extension\PrependExtensionInterface;
 use Symfony\Component\DependencyInjection\Reference;
 
 final class SonataMediaExtensionTest extends AbstractExtensionTestCase
@@ -175,7 +173,7 @@ final class SonataMediaExtensionTest extends AbstractExtensionTestCase
         $this->load(['db_driver' => 'no_driver']);
 
         static::assertSame(
-            ['ROLE_ADMIN', 'ROLE_SUPER_ADMIN'],
+            ['%sonata.admin.configuration.security.role_admin%', '%sonata.admin.configuration.security.role_super_admin%'],
             $this->container->getDefinition('sonata.media.security.superadmin_strategy')->getArgument(2)
         );
 
@@ -204,73 +202,19 @@ final class SonataMediaExtensionTest extends AbstractExtensionTestCase
         $this->assertContainerBuilderHasService('sonata.media.admin.gallery_item', GalleryItemAdmin::class);
     }
 
-    public function testLoadWithSonataAdminCustomConfiguration(): void
+    public function testSuperAdminStrategyUsesTheRolesOfSonataAdmin(): void
     {
-        $fakeContainer = $this->createMock(ContainerBuilder::class);
+        $this->load();
 
-        $fakeContainer->expects(static::once())
-            ->method('getParameter')
-            ->with('kernel.bundles')
-            ->willReturn($this->container->getParameter('kernel.bundles'));
-
-        $fakeContainer->expects(static::once())
-            ->method('getExtensionConfig')
-            ->with('sonata_admin')
-            ->willReturn([
-                [
-                    'security' => [
-                        'role_admin' => 'ROLE_FOO',
-                        'role_super_admin' => 'ROLE_BAR',
-                    ],
-                ],
-            ]);
-
-        $configs = [$this->getMinimalConfiguration()];
-        foreach ($this->getContainerExtensions() as $extension) {
-            if ($extension instanceof PrependExtensionInterface) {
-                $extension->prepend($fakeContainer);
-            }
-
-            $extension->load($configs, $this->container);
-        }
+        // set by SonataAdminBundle from its whole configuration (all the files, "when@env" blocks, prepended configurations)
+        $this->container->setParameter('sonata.admin.configuration.security.role_admin', 'ROLE_FOO');
+        $this->container->setParameter('sonata.admin.configuration.security.role_super_admin', 'ROLE_BAR');
 
         static::assertSame(
             ['ROLE_FOO', 'ROLE_BAR'],
-            $this->container->getDefinition('sonata.media.security.superadmin_strategy')->getArgument(2)
-        );
-    }
-
-    public function testLoadWithSonataAdminConfigurationsOfSeveralSources(): void
-    {
-        $fakeContainer = $this->createMock(ContainerBuilder::class);
-
-        $fakeContainer->expects(static::once())
-            ->method('getParameter')
-            ->with('kernel.bundles')
-            ->willReturn($this->container->getParameter('kernel.bundles'));
-
-        // a configuration prepended by another bundle comes first, the application's ones after it
-        $fakeContainer->expects(static::once())
-            ->method('getExtensionConfig')
-            ->with('sonata_admin')
-            ->willReturn([
-                ['options' => ['skin' => null]],
-                ['security' => ['role_admin' => 'ROLE_FOO', 'role_super_admin' => 'ROLE_BAR']],
-                ['security' => ['role_admin' => 'ROLE_BAZ']],
-            ]);
-
-        $configs = [$this->getMinimalConfiguration()];
-        foreach ($this->getContainerExtensions() as $extension) {
-            if ($extension instanceof PrependExtensionInterface) {
-                $extension->prepend($fakeContainer);
-            }
-
-            $extension->load($configs, $this->container);
-        }
-
-        static::assertSame(
-            ['ROLE_BAZ', 'ROLE_BAR'],
-            $this->container->getDefinition('sonata.media.security.superadmin_strategy')->getArgument(2)
+            $this->container->getParameterBag()->resolveValue(
+                $this->container->getDefinition('sonata.media.security.superadmin_strategy')->getArgument(2)
+            )
         );
     }
 
