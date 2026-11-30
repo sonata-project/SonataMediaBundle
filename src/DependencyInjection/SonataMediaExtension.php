@@ -31,15 +31,12 @@ use Symfony\Component\DependencyInjection\Reference;
 use Symfony\Component\Messenger\MessageBusInterface;
 
 /**
+ * NEXT_MAJOR: Remove PrependExtensionInterface.
+ *
  * @author Thomas Rabaix <thomas.rabaix@sonata-project.org>
  */
 final class SonataMediaExtension extends Extension implements PrependExtensionInterface
 {
-    /**
-     * @var array<string, mixed>
-     */
-    private array $sonataAdminConfig = [];
-
     public function load(array $configs, ContainerBuilder $container): void
     {
         $processor = new Processor();
@@ -83,21 +80,13 @@ final class SonataMediaExtension extends Extension implements PrependExtensionIn
             $loader->load('controllers.php');
             $loader->load(\sprintf('%s_admin.php', $config['db_driver']));
 
-            $sonataRoles = [];
-            if (isset($this->sonataAdminConfig['security']['role_admin'])) {
-                $sonataRoles[] = $this->sonataAdminConfig['security']['role_admin'];
-            } else {
-                $sonataRoles[] = 'ROLE_ADMIN';
-            }
-
-            if (isset($this->sonataAdminConfig['security']['role_super_admin'])) {
-                $sonataRoles[] = $this->sonataAdminConfig['security']['role_super_admin'];
-            } else {
-                $sonataRoles[] = 'ROLE_SUPER_ADMIN';
-            }
-
+            // The parameters are resolved when the container is compiled, so every sonata_admin configuration is
+            // taken into account, whatever the order of the bundles.
             $container->getDefinition('sonata.media.security.superadmin_strategy')
-                ->replaceArgument(2, $sonataRoles);
+                ->replaceArgument(2, [
+                    '%sonata.admin.configuration.security.role_admin%',
+                    '%sonata.admin.configuration.security.role_super_admin%',
+                ]);
         }
 
         $this->configureFilesystemAdapter($container, $config);
@@ -364,23 +353,10 @@ final class SonataMediaExtension extends Extension implements PrependExtensionIn
     }
 
     /**
-     * Allow an extension to prepend the extension configurations.
+     * NEXT_MAJOR: Remove this method.
      */
     public function prepend(ContainerBuilder $container): void
     {
-        $bundles = $container->getParameter('kernel.bundles');
-        \assert(\is_array($bundles));
-
-        // Store SonataAdminBundle configuration for later use
-        if (!isset($bundles['SonataAdminBundle'])) {
-            return;
-        }
-
-        // every configuration counts, the later ones override the earlier ones: other bundles may have prepended a
-        // configuration of their own in front of the application's
-        foreach ($container->getExtensionConfig('sonata_admin') as $sonataAdminConfig) {
-            $this->sonataAdminConfig = array_replace_recursive($this->sonataAdminConfig, $sonataAdminConfig);
-        }
     }
 
     /**
